@@ -237,10 +237,14 @@ function tripPrefs(title){
   let best=null;
   KK.rows.forEach(r=>{
     if(!r.pref || !r.name) return;
-    const w=r.name.match(/市(.+)区$/), n=(w?w[1]:r.name.replace(/[市区町村]$/,""));
-    if(n.length<2 || !s.includes(n)) return;
-    const score=(r.lv>0?100:0)+n.length;
-    if(!best || score>best.score) best={score, pref:r.pref};
+    // 「神戸市長田区」は「神戸」でも「長田」でも引けるようにする。同じ名前なら市を町村より優先（神戸市と岐阜の神戸町など）
+    const w=r.name.match(/^(.+)市(.+)区$/);
+    const names=w ? [[w[1],50],[w[2],0]] : [[r.name.replace(/[市区町村]$/,""), /市$/.test(r.name)?50:0]];
+    names.forEach(([n,bonus])=>{
+      if(n.length<2 || !s.includes(n)) return;
+      const score=(r.lv>0?100:0)+bonus+n.length;
+      if(!best || score>best.score) best={score, pref:r.pref};
+    });
   });
   return best?[best.pref]:[];
 }
