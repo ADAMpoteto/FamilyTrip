@@ -220,7 +220,7 @@ function renderDay(){
       if(!g.length) return "";
       const pl=g.filter(s=>s.place).map(s=>s.place.short), a=pl[0], b=pl[pl.length-1];
       const times=g.map(s=>s.arr||s.dep).filter(Boolean);
-      const sum=a ? (a===b ? a : `${a} から ${b}`) : (times.length?`${times[0]}〜${times[times.length-1]}`:"");
+      const sum=g.length===1 ? (g[0].name||"") : a ? (a===b ? a : `${a} から ${b}`) : (times.length?`${times[0]}〜${times[times.length-1]}`:"");
       const on=openPart===k;
       return `<section class="part${on?" open":""}"><button type="button" data-k="${k}" aria-expanded="${on}"><b>${PART_NAMES[k]}</b><span>${escHtml(sum)}</span><em>${g.length}か所</em><i aria-hidden="true"></i></button><ul class="stops">${g.map(stopHtml).join("")}</ul></section>`;
     }).join("");
@@ -236,7 +236,7 @@ function renderDay(){
 /* ---------- 旅の地図 ----------
    場所の名前に入っている市区町村名から、地図のどこかを割り出す。
    名前に市区町村が入っていない有名な場所は、ここに [県, 市区町村] を足せば地図に出る */
-const PLACES={ "ユニバ":["大阪府","大阪市此花区"], "USJ":["大阪府","大阪市此花区"], "摩耶山":["兵庫県","神戸市灘区"], "三ノ宮":["兵庫県","神戸市中央区"], "三宮":["兵庫県","神戸市中央区"], "六甲道":["兵庫県","神戸市灘区"], "板宿":["兵庫県","神戸市須磨区"], "有馬温泉":["兵庫県","神戸市北区"], "太陽公園":["兵庫県","姫路市"], "砥峰":["兵庫県","神河町"], "淡路島":["兵庫県","淡路市"] };
+const PLACES={ "ユニバ":["大阪府","大阪市此花区"], "USJ":["大阪府","大阪市此花区"], "摩耶山":["兵庫県","神戸市灘区"], "三ノ宮":["兵庫県","神戸市中央区"], "三宮":["兵庫県","神戸市中央区"], "六甲道":["兵庫県","神戸市灘区"], "板宿":["兵庫県","神戸市須磨区"], "有馬温泉":["兵庫県","神戸市北区"], "湯村温泉":["兵庫県","新温泉町"], "太陽公園":["兵庫県","姫路市"], "砥峰":["兵庫県","神河町"], "淡路島":["兵庫県","淡路市"] };
 const placeKey=s=>Object.keys(PLACES).find(k=>String(s).includes(k));
 const prefShort=p=>p==="北海道"?p:p.slice(0,-1);
 /* 旅の名前から県を探す：県名 → PLACES → 経県値シートの市区町村名（行った場所を優先） */
