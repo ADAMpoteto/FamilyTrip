@@ -211,6 +211,30 @@ function fitTripSelect(){
 }
 window.addEventListener("resize", fitTripSelect);
 
+/* 旅の色：出発した季節で決まる（春 / 夏 / 秋 / 冬） */
+const SEASON_COLORS=["#b8336a","#00754a","#bd4700","#1d57a5"];
+function seasonColor(t){
+  if(!t.dateObj) return "#333333";
+  return SEASON_COLORS[Math.floor(((t.dateObj.getMonth()+10)%12)/3)];
+}
+/* 駅名標の帯：左がひとつ前の旅、右がひとつ後の旅 */
+function signNeighbor(i, dir){
+  const t=TRIPS[i];
+  if(!t) return `<span class="sign-nb ${dir}"></span>`;
+  const y=t.dateObj?`${t.dateObj.getFullYear()}年${t.dateObj.getMonth()+1}月`:"日付未定";
+  return `<button type="button" class="sign-nb ${dir}" onclick="goTrip(${i},'${dir}')" aria-label="${dir==="prev"?"前の旅":"次の旅"}：${escHtml(t.title||"（無題の旅）")}">
+    <span class="sign-nb-name">${escHtml(t.title||"（無題の旅）")}</span><span class="sign-nb-date">${y}</span></button>`;
+}
+function goTrip(i, dir){
+  const t=TRIPS[i]; if(!t) return;
+  const label=yearLabelOf(t);
+  document.getElementById("trip-year-sel").value=label;
+  populateTripSelect(label, i);
+  renderShiori(i);
+  const b=document.querySelector(`button.sign-nb.${dir}`)||document.querySelector("button.sign-nb");
+  if(b) b.focus({preventScroll:true});
+}
+
 function renderShiori(idx){
   const t=TRIPS[idx]; if(!t) return;
   currentIdx=idx;
@@ -229,16 +253,15 @@ function renderShiori(idx){
     const y=t.dateObj.getFullYear();
     when=`${y}年 ${fmtMD(t.dateObj)}`+(span>1?` 〜 ${fmtMD(addDays(t.dateObj, span-1))}`:"");
   }
+  document.getElementById("shiori").style.setProperty("--line", seasonColor(t));
   document.getElementById("sh-hero").innerHTML=`
-    <div class="hero-main">
-      <div class="hero-eyebrow">${when}</div>
-      <div class="hero-title">${escHtml(t.title||"（無題の旅）")}</div>
-      <div class="hero-meta">
-        <span class="hero-chip">日程 <strong>${span===1?"日帰り":`${span-1}泊${span}日`}</strong></span>
-        <span class="hero-chip">行った場所 <strong>${t.stops}</strong> か所</span>
-      </div>
+    <div class="sign-top">
+      <div class="sign-date">${when}</div>
+      ${countdownHtml(t)}
     </div>
-    ${countdownHtml(t)}`;
+    <h1 class="sign-name${(t.title||"").length>14?" long":""}">${escHtml(t.title||"（無題の旅）")}</h1>
+    <p class="sign-meta"><span>${span===1?"日帰り":`${span-1}泊${span}日`}</span><span>${t.stops}か所</span></p>
+    <div class="sign-band">${signNeighbor(idx-1,"prev")}<i class="sign-here" aria-hidden="true"></i>${signNeighbor(idx+1,"next")}</div>`;
 
   renderSchedule(t);
 }
@@ -330,12 +353,12 @@ async function loadHistory(){
     groups[groups.length-1].list.push(it);
   });
   body.innerHTML=groups.map(g=>`
-    <div class="hist-year">${escHtml(g.y)}<span>${g.list.length}件</span></div>
+    <section class="hist-block"><h2 class="hist-year">${escHtml(g.y)}<span>${g.list.length}件</span></h2>
     <div class="hist-timeline">${g.list.map(it=>`
       <div class="hist-item">
         <div class="hist-date">${escHtml(it.dateRaw||"")}</div>
         <div class="hist-content">${escHtml(it.content||"")}</div>
-      </div>`).join("")}</div>`).join("");
+      </div>`).join("")}</div></section>`).join("");
 }
 
 /* ---------- 掃除当番（サマリー部分のみ） ---------- */
@@ -368,18 +391,15 @@ async function loadCleaning(){
       ? `最終 <b>${shortDate(it.last)}</b>${agoText(it.last)?`（${agoText(it.last)}）`:""}`
       : `<span class="none-red">未実施</span>`;
     return `
-    <div class="duty">
-      <div class="duty-row">
-        <div class="duty-name"><span>${escHtml(it.name)}</span><span class="duty-who${it.person?"":" none"}">${escHtml(it.person||"担当なし")}</span></div>
-        <span class="duty-freq">${escHtml(it.freq||"")}</span>
-      </div>
-      <div class="duty-row duty-sub">
-        <span>${last}</span>
-        <span class="duty-nums">
-          <span class="${doneN===0?"zero":""}">実施<b>${doneN}</b></span>
-          <span class="${missedN>0?"miss":"zero"}">忘れ<b>${missedN}</b></span>
-        </span>
-      </div>
+    <div class="duty clean">
+      <h2 class="duty-name">${escHtml(it.name)}</h2>
+      <span class="duty-who${it.person?"":" none"}">${escHtml(it.person||"担当なし")}</span>
+      <span class="duty-freq">${escHtml(it.freq||"")}</span>
+      <span class="duty-last">${last}</span>
+      <span class="duty-nums">
+        <span class="${doneN===0?"zero":""}">実施<b>${doneN}</b></span>
+        <span class="${missedN>0?"miss":"zero"}">忘れ<b>${missedN}</b></span>
+      </span>
     </div>`;
   }).join("");
 }
@@ -424,7 +444,7 @@ async function loadKaji(){
   });
 
   // 人ごとの色はどのカードでも同じにする（並び順も固定）
-  const PERSON_COLORS=["#111111","#a3a3a8","#5f5f64","#d0d0d3"];
+  const PERSON_COLORS=["#1d57a5","#f2b632","#00754a","#b8336a"];
   const order=Array.from(people);
   const colorOf=p=>PERSON_COLORS[order.indexOf(p)%PERSON_COLORS.length];
 
@@ -438,11 +458,9 @@ async function loadKaji(){
       const cnt=c.personCount[p], last=c.personLast[p];
       return `<span><i style="background:${colorOf(p)}"></i>${escHtml(p)} <b>${cnt}</b>${last?`<em>${shortDate(last)}</em>`:`<em class="none-red">未実施</em>`}</span>`;
     }).join("");
-    return `<div class="duty">
-      <div class="duty-row">
-        <div class="duty-name"><span>${escHtml(c.chore)}</span></div>
-        <span class="duty-total">計 ${total} 回</span>
-      </div>
+    return `<div class="duty chore">
+      <h2 class="duty-name">${escHtml(c.chore)}</h2>
+      <span class="duty-total">計<b>${total}</b>回</span>
       <div class="split" role="img" aria-label="${escHtml(names.map(p=>`${p} ${c.personCount[p]}回`).join("、"))}">${bar}</div>
       <div class="split-legend">${legend}</div>
     </div>`;
@@ -463,6 +481,8 @@ const KK_PREF_DEFAULT = "兵庫県";   // 最初に表示する都道府県
 /* 都道府県名と市区町村数（政令市は区単位。総務省 R6.1.1） */
 const KK_PREFS=[["北海道",194],["青森県",40],["岩手県",33],["宮城県",39],["秋田県",25],["山形県",35],["福島県",59],["茨城県",44],["栃木県",25],["群馬県",35],["埼玉県",72],["千葉県",59],["東京都",62],["神奈川県",58],["新潟県",37],["富山県",15],["石川県",19],["福井県",17],["山梨県",27],["長野県",77],["岐阜県",42],["静岡県",39],["愛知県",69],["三重県",29],["滋賀県",19],["京都府",36],["大阪府",72],["兵庫県",49],["奈良県",39],["和歌山県",30],["鳥取県",19],["島根県",19],["岡山県",30],["広島県",30],["山口県",19],["徳島県",24],["香川県",17],["愛媛県",20],["高知県",34],["福岡県",72],["佐賀県",20],["長崎県",21],["熊本県",49],["大分県",18],["宮崎県",26],["鹿児島県",43],["沖縄県",41]];
 const KK_REGIONS=[["北海道・東北",0,7],["関東",7,14],["中部",14,23],["近畿",23,30],["中国",30,35],["四国",35,39],["九州・沖縄",39,47]];
+/* 全国図：日本の形に並べたマス目 [列, 行, 列の幅, 行の高さ]（KK_PREFS と同じ順） */
+const KK_GRID=[[11,1,2,2],[11,3],[11,4],[11,5],[10,4],[10,5],[11,6],[12,7],[11,7],[10,7],[10,8,2],[12,8,1,2],[11,9],[10,9],[9,6,2],[8,6],[7,6],[7,7],[9,8],[9,7],[8,7],[9,9],[8,8],[8,9],[7,8],[6,8],[6,9],[5,8,1,2],[7,9],[7,10],[4,8],[3,8],[4,9],[3,9],[2,8,1,2],[6,12],[6,11],[5,11],[5,12],[2,10],[1,10],[1,11],[2,11],[3,10],[3,11],[2,12,2],[1,13]];
 const KK_PREF_IDX={}; KK_PREFS.forEach((p,i)=>KK_PREF_IDX[p[0]]=i);
 const kkPrefCode=pref=>String(KK_PREF_IDX[pref]+1).padStart(2,"0");
 /* 政令市（5桁）→ 配下の区（5桁） */
@@ -470,7 +490,7 @@ const KK_WARDS=(o=>{ const m={}; Object.keys(o).forEach(k=>m[k]=o[k].split(" "))
 
 /* レベル（3段階）。遠くからでも見分けやすいよう色の種類を変え、暖かい色ほど深く関わった場所 */
 const KK_LEVELS=[
-  {lv:3, label:"宿泊", note:"1泊以上した",               color:"#d9453f", words:["宿泊","泊","住んだ","居住","住"]},
+  {lv:3, label:"宿泊", note:"1泊以上した",               color:"#cf3832", words:["宿泊","泊","住んだ","居住","住"]},
   {lv:2, label:"訪問", note:"観光や用事で歩き回った",     color:"#f2b632", words:["訪問","訪れ","観光","遊んだ","降り立った","降りた"]},
   {lv:1, label:"通過", note:"電車や車で通っただけ",       color:"#8ec5e8", words:["通過","乗り換え"]},
   {lv:0, label:"未踏", note:"行ったことがない",           color:"#ffffff", words:["未踏","なし"]}
@@ -593,18 +613,13 @@ function kkRenderNation(){
     return { pref, total, max, visited };
   });
   document.getElementById("kk-nation-stats").innerHTML=`
-    <div class="stat-chip">全国の経県値 <strong>${nationScore}</strong> / ${KK_PREFS.length*KK_MAX}点</div>
-    <div class="stat-chip">足を運んだ都道府県 <strong>${prefVisited}</strong> / ${KK_PREFS.length}</div>
-    <div class="stat-chip">市区町村 <strong>${muniVisited}</strong> / ${muniTotal}</div>`;
-  const byPref={}; tiles.forEach(t=>byPref[t.pref]=t);
-  document.getElementById("kk-nation").innerHTML=KK_REGIONS.map(([rg,a,b])=>`
-    <div class="kk-region">
-      <div class="kk-region-name">${rg}</div>
-      <div class="kk-tiles">${KK_PREFS.slice(a,b).map(([p])=>{ const t=byPref[p];
-        return `<button type="button" class="kk-tile${p===KK.pref?" active":""}" data-pref="${p}" aria-label="${p}：${KK_BY_LV[t.max].tag}、${t.visited}/${t.total}市区町村">
-          <span class="kk-sw" style="background:${KK_BY_LV[t.max].color}"></span><span class="kk-tile-name">${p}</span><span class="kk-tile-n">${t.visited}/${t.total}</span>
-        </button>`; }).join("")}</div>
-    </div>`).join("");
+    <div class="jp-score"><span>全国の経県値</span><strong>${nationScore}</strong><em>/ ${KK_PREFS.length*KK_MAX}点</em></div>
+    <div class="jp-sub">都道府県 <strong>${prefVisited}</strong> / ${KK_PREFS.length}</div>
+    <div class="jp-sub">市区町村 <strong>${muniVisited}</strong> / ${muniTotal}</div>`;
+  document.getElementById("kk-nation").innerHTML=`<div class="jp-grid">${tiles.map((t,i)=>{
+    const [c,r,w=1,h=1]=KK_GRID[i], short=t.pref==="北海道"?t.pref:t.pref.slice(0,-1);
+    return `<button type="button" class="kk-tile lv${t.max}${t.pref===KK.pref?" active":""}" data-pref="${t.pref}" title="${t.pref} ${t.visited}/${t.total}市区町村" aria-label="${t.pref}：${KK_BY_LV[t.max].tag}、${t.visited}/${t.total}市区町村" style="grid-area:${r}/${c}/span ${h}/span ${w};--c:${KK_BY_LV[t.max].color}"><span class="kk-tile-name${short.length>2&&w===1?" s3":""}">${short}</span><span class="kk-tile-n">${t.visited}/${t.total}</span></button>`;
+  }).join("")}</div>`;
   document.querySelectorAll(".kk-tile").forEach(b=>b.onclick=()=>{
     kkShowPref(b.dataset.pref);
     const a=document.getElementById("kk-pref-anchor"), nav=document.querySelector("nav");
@@ -983,9 +998,9 @@ function kkRenderPref(){
   });
 
   document.getElementById("kk-stats").innerHTML=`
-    <div class="stat-chip">${escHtml(KK.pref)}の経県値 <strong>${score}</strong> / ${total*KK_MAX}点</div>
-    <div class="stat-chip">足を運んだ <strong>${visited}</strong> / ${total} 市区町村</div>
-    <div class="stat-chip">制覇率 <strong>${total?Math.round(visited/total*100):0}%</strong></div>`;
+    <div class="stat">経県値 <strong>${score}</strong> / ${total*KK_MAX}点</div>
+    <div class="stat">市区町村 <strong>${visited}</strong> / ${total}</div>
+    <div class="stat">制覇率 <strong>${total?Math.round(visited/total*100):0}</strong>%</div>`;
 
   document.getElementById("kk-legend").innerHTML=KK_LEVELS.slice().reverse().map(l=>`
     <button type="button" class="kk-leg${KK.filter===l.lv?" active":""}" data-lv="${l.lv}" aria-pressed="${KK.filter===l.lv}" title="${l.note}">
@@ -1012,7 +1027,7 @@ function kkRenderPref(){
     const c=b.dataset.code;
     kkFocus(c);
     kkSelect(c);
-    const m=document.getElementById("kk-mapwrap"), nav=document.querySelector("nav");
+    const m=window.innerWidth>=900 ? document.querySelector(".kk-cols") : document.getElementById("kk-mapwrap"), nav=document.querySelector("nav");
     window.scrollTo({ top:Math.max(0, window.scrollY+m.getBoundingClientRect().top-(nav?nav.offsetHeight:0)-8), behavior:prefersReduced()?"auto":"smooth" });
   });
 

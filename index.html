@@ -2,11 +2,13 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
 <title>西川家記録｜旅の記録 & ヒストリー</title>
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/shippori-mincho-b1@5.3.1/800.css" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
 </head>
@@ -14,66 +16,76 @@
 
 <nav>
   <div class="nav-top">
-    <a class="nav-brand" href="#shiori" onclick="goto('shiori');return false;"><span class="brand-mark" aria-hidden="true">西川家</span>記録</a>
+    <a class="nav-brand" href="#shiori" onclick="goto('shiori');return false;"><span class="brand-mark">西川家</span>記録</a>
   </div>
   <div class="nav-links">
-    <button class="nav-btn active" data-nav="shiori" onclick="goto('shiori')">旅の記録</button>
-    <button class="nav-btn" data-nav="cleaning" onclick="goto('cleaning')">掃除当番</button>
-    <button class="nav-btn" data-nav="kaji" onclick="goto('kaji')">家事当番</button>
-    <button class="nav-btn" data-nav="keiken" onclick="goto('keiken')">経県値</button>
-    <button class="nav-btn" data-nav="history" onclick="goto('history')">ヒストリー</button>
+    <button class="nav-btn active" data-nav="shiori" onclick="goto('shiori')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v10H4zM12 15v6M8 21h8M4 11h16"/></svg><span>旅の記録</span></button>
+    <button class="nav-btn" data-nav="cleaning" onclick="goto('cleaning')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3l-3 9M7 12h9l1 9H5zM9 21v-4M13 21v-4"/></svg><span>掃除当番</span></button>
+    <button class="nav-btn" data-nav="kaji" onclick="goto('kaji')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM2 10h20M9 6V3M15 6V3"/></svg><span>家事当番</span></button>
+    <button class="nav-btn" data-nav="keiken" onclick="goto('keiken')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><span>経県値</span></button>
+    <button class="nav-btn" data-nav="history" onclick="goto('history')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v18M6 7h13M6 14h9"/><circle cx="6" cy="7" r="2"/><circle cx="6" cy="14" r="2"/></svg><span>ヒストリー</span></button>
   </div>
 </nav>
 
 <!-- ========== 旅の記録（URLは #shiori のまま） ========== -->
 <div id="shiori" class="page active">
+<div class="stage">
 <div class="container">
-  <div class="trip-selbox trip-nav" id="trip-selbox">
-    <select id="trip-year-sel" aria-label="年を選ぶ"><option>読み込み中…</option></select>
-    <select id="trip-sel" aria-label="旅行を選ぶ"><option>読み込み中…</option></select>
+  <div class="trip-bar">
+    <div class="trip-selbox trip-nav" id="trip-selbox">
+      <select id="trip-year-sel" aria-label="年を選ぶ"><option>読み込み中…</option></select>
+      <select id="trip-sel" aria-label="旅行を選ぶ"><option>読み込み中…</option></select>
+    </div>
+    <p class="trip-total" id="trip-total"></p>
   </div>
-  <p class="trip-total" id="trip-total"></p>
-  <div class="hero" id="sh-hero"></div>
-  <div class="card-section">
-    <div class="sec-title" id="sch-anchor">行った場所<span class="sec-sub" id="sch-sub"></span></div>
-    <div class="day-tabs" id="sch-tabs"></div>
-    <div id="sch-body"><div class="loading">読み込み中…</div></div>
+  <div class="sign" id="sh-hero"></div>
+</div>
+</div>
+<div class="container route">
+  <div class="route-head">
+    <h2 class="sec-title" id="sch-anchor">行った場所<span class="sec-sub" id="sch-sub"></span></h2>
   </div>
+  <div class="day-tabs" id="sch-tabs"></div>
+  <div id="sch-body"><div class="loading">読み込み中…</div></div>
 </div>
 </div>
 
 <!-- ========== 掃除当番 ========== -->
 <div id="cleaning" class="page">
+<div class="stage"><div class="container"><div class="page-header"><h1>掃除当番</h1><p>担当・頻度・実施状況</p></div></div></div>
 <div class="container">
-  <div class="page-header"><h1>掃除当番</h1><p>担当・頻度・実施状況</p></div>
   <div class="duty-grid" id="clean-grid"><div class="loading">読み込み中…</div></div>
 </div>
 </div>
 
 <!-- ========== 家事当番 ========== -->
 <div id="kaji" class="page">
+<div class="stage"><div class="container"><div class="page-header"><h1>家事当番</h1><p>買い物・料理・ゴミ出しなど、日々の家事</p></div></div></div>
 <div class="container">
-  <div class="page-header"><h1>家事当番</h1><p>買い物・料理・ゴミ出しなど、日々の家事</p></div>
   <div class="duty-grid" id="kaji-grid"><div class="loading">読み込み中…</div></div>
 </div>
 </div>
 
 <!-- ========== 経県値マップ ========== -->
 <div id="keiken" class="page">
+<div class="stage"><div class="container"><div class="page-header"><h1>経県値マップ</h1><p>日本の市区町村、どこまで行った？</p></div></div></div>
 <div class="container">
-  <div class="page-header"><h1>経県値マップ</h1><p>日本の市区町村、どこまで行った？</p></div>
 
   <div class="card-section">
-    <div class="sec-title">全国</div>
-    <div class="stats-row" id="kk-nation-stats"></div>
-    <div id="kk-nation"><div class="loading">読み込み中…</div></div>
+    <div class="jp">
+      <div class="jp-stats" id="kk-nation-stats"></div>
+      <div id="kk-nation"><div class="loading">読み込み中…</div></div>
+    </div>
     <div class="kk-note" id="kk-note" hidden></div>
   </div>
 
   <div class="card-section">
-    <div class="sec-title" id="kk-pref-anchor">都道府県</div>
-    <div class="trip-selbox"><select id="kk-pref-sel" aria-label="都道府県を選ぶ"></select></div>
-    <div class="stats-row" id="kk-stats"></div>
+    <div class="kk-head" id="kk-pref-anchor">
+      <div class="trip-selbox"><select id="kk-pref-sel" aria-label="都道府県を選ぶ"></select></div>
+      <div class="stats-row" id="kk-stats"></div>
+    </div>
+    <div class="kk-cols">
+    <div class="kk-main">
     <div class="kk-legend" id="kk-legend" role="group" aria-label="レベルで絞り込む"></div>
     <div class="kk-mapwrap" id="kk-mapwrap">
       <div class="kk-ctrl" role="group" aria-label="地図の拡大・縮小">
@@ -84,17 +96,21 @@
       <div class="kk-map" id="kk-map"><div class="loading">読み込み中…</div></div>
       <div class="kk-tip" id="kk-tip" hidden></div>
     </div>
+    </div>
+    <div class="kk-side">
     <div class="kk-info" id="kk-info" aria-live="polite"><p class="kk-info-empty">地図の市区町村をタップすると、ここに記録が表示されます。</p></div>
-    <div class="kk-sub">市区町村の一覧</div>
+    <h2 class="kk-sub">市区町村の一覧</h2>
     <div id="kk-list"></div>
+    </div>
+    </div>
   </div>
 </div>
 </div>
 
 <!-- ========== ヒストリー ========== -->
 <div id="history" class="page">
+<div class="stage"><div class="container"><div class="page-header"><h1>ヒストリー</h1><p>これまでの記録</p></div></div></div>
 <div class="container">
-  <div class="page-header"><h1>ヒストリー</h1><p>これまでの記録</p></div>
   <div id="hist-list"><div class="loading">読み込み中…</div></div>
 </div>
 </div>
