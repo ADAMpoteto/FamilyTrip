@@ -212,9 +212,9 @@ function fitTripSelect(){
 window.addEventListener("resize", fitTripSelect);
 
 /* 旅の色：出発した季節で決まる（春 / 夏 / 秋 / 冬） */
-const SEASON_COLORS=["#b8336a","#00754a","#bd4700","#1d57a5"];
+const SEASON_COLORS=["#c7346f","#007a55","#c24a00","#1f5fc4"];
 function seasonColor(t){
-  if(!t.dateObj) return "#333333";
+  if(!t.dateObj) return "#4a5358";
   return SEASON_COLORS[Math.floor(((t.dateObj.getMonth()+10)%12)/3)];
 }
 /* 駅名標の帯：左がひとつ前の旅、右がひとつ後の旅 */
@@ -225,6 +225,55 @@ function signNeighbor(i, dir){
   return `<button type="button" class="sign-nb ${dir}" onclick="goTrip(${i},'${dir}')" aria-label="${dir==="prev"?"前の旅":"次の旅"}：${escHtml(t.title||"（無題の旅）")}">
     <span class="sign-nb-name">${escHtml(t.title||"（無題の旅）")}</span><span class="sign-nb-date">${y}</span></button>`;
 }
+/* 行き先の県の形を背景に描く。
+   旅行タイトルから県を探す：県名 → 下の地名表 → 経県値シートの市区町村名（行った場所を優先） */
+const PLACE_PREF={ "ユニバ":"大阪府","USJ":"大阪府","摩耶山":"兵庫県","三ノ宮":"兵庫県","三宮":"兵庫県","六甲":"兵庫県","板宿":"兵庫県","太陽公園":"兵庫県","砥峰":"兵庫県","有馬":"兵庫県","淡路島":"兵庫県" };
+function tripPrefs(title){
+  const s=String(title||"");
+  const hit=KK_PREFS.map(p=>p[0]).filter(p=>s.includes(p==="北海道"?p:p.slice(0,-1)));
+  if(hit.length) return hit.slice(0,3);
+  const k=Object.keys(PLACE_PREF).find(k=>s.includes(k));
+  if(k) return [PLACE_PREF[k]];
+  let best=null;
+  KK.rows.forEach(r=>{
+    if(!r.pref || !r.name) return;
+    const w=r.name.match(/市(.+)区$/), n=(w?w[1]:r.name.replace(/[市区町村]$/,""));
+    if(n.length<2 || !s.includes(n)) return;
+    const score=(r.lv>0?100:0)+n.length;
+    if(!best || score>best.score) best={score, pref:r.pref};
+  });
+  return best?[best.pref]:[];
+}
+const BORDER_CACHE={};
+function loadBorder(pref){
+  return BORDER_CACHE[pref]=BORDER_CACHE[pref]||fetchJSON(`${GEO_DIR}${pref}_border.geojson`).catch(e=>{ delete BORDER_CACHE[pref]; throw e; });
+}
+let shapeKey="";
+async function drawTripShape(t){
+  const el=document.getElementById("sh-shape"), prefs=tripPrefs(t.title), key=prefs.join();
+  if(key===shapeKey) return;
+  shapeKey=key;
+  if(!prefs.length){ el.innerHTML=""; return; }
+  let geos;
+  try{ geos=await Promise.all(prefs.map(loadBorder)); }
+  catch(e){ if(key===shapeKey){ el.innerHTML=""; shapeKey=""; } return; }
+  if(key!==shapeKey) return;                 // 読み込み中に別の旅へ切り替わった
+  const rings=[];
+  geos.forEach(g=>{
+    const rs=g.features.flatMap(f=>f.geometry.type==="MultiLineString"?f.geometry.coordinates:[f.geometry.coordinates]);
+    const box=r=>r.reduce((b,[x,y])=>[Math.min(b[0],x),Math.min(b[1],y),Math.max(b[2],x),Math.max(b[3],y)],[Infinity,Infinity,-Infinity,-Infinity]);
+    const main=rs.reduce((m,r)=>{ const b=box(r), ar=(b[2]-b[0])*(b[3]-b[1]); return !m||ar>m.ar?{b,ar}:m; }, null).b;
+    const mw=(main[2]-main[0])*.35, mh=(main[3]-main[1])*.35;    // 本土から遠い離島は省く
+    rs.forEach(r=>{ const b=box(r); if(b[2]>main[0]-mw && b[0]<main[2]+mw && b[3]>main[1]-mh && b[1]<main[3]+mh) rings.push(r); });
+  });
+  const all=rings.flat(), kx=Math.cos(all[0][1]*Math.PI/180);
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  all.forEach(([x,y])=>{ x*=kx; y=-y; x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y); });
+  const S=1000/Math.max(x1-x0,y1-y0);
+  const d=rings.map(r=>r.map(([x,y],i)=>(i?"L":"M")+((x*kx-x0)*S).toFixed(1)+","+((-y-y0)*S).toFixed(1)).join("")+"Z");
+  el.innerHTML=`<svg viewBox="-4 -4 ${((x1-x0)*S+8).toFixed(0)} ${((y1-y0)*S+8).toFixed(0)}">${d.map(p=>`<path pathLength="1" d="${p}"/>`).join("")}</svg>`;
+}
+
 function goTrip(i, dir){
   const t=TRIPS[i]; if(!t) return;
   const label=yearLabelOf(t);
@@ -255,13 +304,11 @@ function renderShiori(idx){
   }
   document.getElementById("shiori").style.setProperty("--line", seasonColor(t));
   document.getElementById("sh-hero").innerHTML=`
-    <div class="sign-top">
-      <div class="sign-date">${when}</div>
-      ${countdownHtml(t)}
-    </div>
-    <h1 class="sign-name${(t.title||"").length>14?" long":""}">${escHtml(t.title||"（無題の旅）")}</h1>
-    <p class="sign-meta"><span>${span===1?"日帰り":`${span-1}泊${span}日`}</span><span>${t.stops}か所</span></p>
-    <div class="sign-band">${signNeighbor(idx-1,"prev")}<i class="sign-here" aria-hidden="true"></i>${signNeighbor(idx+1,"next")}</div>`;
+    <div class="sign-date">${when}</div>
+    <h1 class="sign-name${(t.title||"").length>9?" long":""}" style="--n:${Math.max(1,(t.title||"（無題の旅）").length)}">${escHtml(t.title||"（無題の旅）")}</h1>
+    <div class="sign-meta"><span>${span===1?"日帰り":`${span-1}泊${span}日`}</span><span>${t.stops}か所</span>${countdownHtml(t)}</div>`;
+  document.getElementById("sh-band").innerHTML=`<div class="sign-band-in">${signNeighbor(idx-1,"prev")}${signNeighbor(idx+1,"next")}</div>`;
+  drawTripShape(t);
 
   renderSchedule(t);
 }
@@ -444,7 +491,7 @@ async function loadKaji(){
   });
 
   // 人ごとの色はどのカードでも同じにする（並び順も固定）
-  const PERSON_COLORS=["#1d57a5","#f2b632","#00754a","#b8336a"];
+  const PERSON_COLORS=["#4a8cf0","#f2b632","#1fa577","#e0558d"];
   const order=Array.from(people);
   const colorOf=p=>PERSON_COLORS[order.indexOf(p)%PERSON_COLORS.length];
 
@@ -490,10 +537,10 @@ const KK_WARDS=(o=>{ const m={}; Object.keys(o).forEach(k=>m[k]=o[k].split(" "))
 
 /* レベル（3段階）。遠くからでも見分けやすいよう色の種類を変え、暖かい色ほど深く関わった場所 */
 const KK_LEVELS=[
-  {lv:3, label:"宿泊", note:"1泊以上した",               color:"#cf3832", words:["宿泊","泊","住んだ","居住","住"]},
+  {lv:3, label:"宿泊", note:"1泊以上した",               color:"#d23a34", words:["宿泊","泊","住んだ","居住","住"]},
   {lv:2, label:"訪問", note:"観光や用事で歩き回った",     color:"#f2b632", words:["訪問","訪れ","観光","遊んだ","降り立った","降りた"]},
   {lv:1, label:"通過", note:"電車や車で通っただけ",       color:"#8ec5e8", words:["通過","乗り換え"]},
-  {lv:0, label:"未踏", note:"行ったことがない",           color:"#ffffff", words:["未踏","なし"]}
+  {lv:0, label:"未踏", note:"行ったことがない",           color:"#343c40", words:["未踏","なし"]}
 ];
 KK_LEVELS.forEach(l=>l.tag=`${l.lv}：${l.label}`);
 const KK_MAX=KK_LEVELS[0].lv;
@@ -597,6 +644,7 @@ async function loadKeiken(){
     }
     catch(e){ KK.note="経県値シートを読み込めませんでした。シートが「ウェブに公開」されているか、URLが正しいかを確認してください。"; }
   }
+  if(TRIPS[currentIdx]) drawTripShape(TRIPS[currentIdx]);   // 市区町村名から県を引けるようになったので描き直す
   kkRenderNation();
   kkShowPref(KK_PREF_IDX[KK_PREF_DEFAULT]!=null ? KK_PREF_DEFAULT : "東京都");
 }
