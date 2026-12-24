@@ -51,6 +51,17 @@ function tripTodayDay(t){
   const du=daysUntil(t.dateObj);
   return (du<=0 && -du<tripSpan(t)) ? (-du+1) : 0;
 }
+function countdownHtml(t){
+  const dt=t.dateObj;
+  if(!dt) return "";
+  const du=daysUntil(dt), today=tripTodayDay(t);
+  if(du>0) return `<div class="hero-count"><span class="hero-count-label">出発まで</span><span class="hero-count-num">${du}<small>日</small></span></div>`;
+  if(du===0) return `<div class="hero-count live"><span class="hero-count-label">いよいよ</span><span class="hero-count-text">本日出発！</span></div>`;
+  if(today) return `<div class="hero-count live"><span class="hero-count-label">旅行中</span><span class="hero-count-num">${today}<small>日目</small></span></div>`;
+  const n=-du;   // 出発日から何日たったか
+  const [v,u]= n<31 ? [n,"日前"] : n<365 ? [Math.floor(n/30.4),"か月前"] : [Math.floor(n/365),"年前"];
+  return `<div class="hero-count past"><span class="hero-count-label">いまから</span><span class="hero-count-num">${v}<small>${u}</small></span></div>`;
+}
 function syncNavHeight(){
   const n=document.querySelector("nav");
   if(n) document.documentElement.style.setProperty("--nav-h", n.offsetHeight+"px");
@@ -63,10 +74,11 @@ function applyPage(page){
   document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
   const el=document.getElementById(page); if(!el) return;
   el.classList.add("active");
+  document.documentElement.classList.toggle("light", page==="shiori");   // 旅の記録だけ白地
   const nav=NAV_OF[page]||page;
   document.querySelectorAll(".nav-btn").forEach(b=>b.classList.toggle("active", b.dataset.nav===nav));
   window.scrollTo(0,0);
-  if(page==="shiori") drawTripMap();      // 非表示の間は大きさが分からないので、開いたときに描く
+  if(page==="shiori") fitTripSelect();
 }
 function goto(page, push){
   if(push===undefined) push=true;
@@ -78,7 +90,7 @@ window.addEventListener("popstate", e=>{ const st=e.state||parseHash(); applyPag
 window.addEventListener("scroll", ()=>{ document.querySelector("nav").classList.toggle("scrolled", window.scrollY>4); }, {passive:true});
 
 /* ---------- 旅の記録（あとで見返す用。URL・関数名は shiori のまま） ---------- */
-let TRIPS=[], currentDay=0, currentIdx=0;
+let TRIPS=[], currentTripKey=null, currentDay=0, currentIdx=0;
 
 function buildTrips(rows){
   const map={};
@@ -115,32 +127,144 @@ function pickDefaultTrip(list){
   }
   return idx<0?0:idx;
 }
-/* 旅の色：出発した季節で決まる（春 / 夏 / 秋 / 冬）。[文字・目印, 地図の塗り] */
-const SEASON_COLORS=[["#ff8fb8","#9c2a5a"],["#1fc78c","#0d6b4c"],["#ff9a52","#a04208"],["#6ba5ff","#1d4f9e"]];
-function seasonColor(t){
-  return t.dateObj ? SEASON_COLORS[Math.floor(((t.dateObj.getMonth()+10)%12)/3)] : ["#c3cbce","#4a5358"];
+/* 年 → その年の予定、の2段階セレクトでプルダウンの肥大化を防ぐ */
+let YEAR_GROUPS={}, YEAR_ORDER=[];
+function yearLabelOf(t){ return t.dateObj ? `${t.dateObj.getFullYear()}年` : "日付未定"; }
+function buildYearGroups(list){
+  YEAR_GROUPS={}; YEAR_ORDER=[];
+  list.forEach((t,i)=>{
+    const label=yearLabelOf(t);
+    if(!YEAR_GROUPS[label]){ YEAR_GROUPS[label]=[]; YEAR_ORDER.push(label); }
+    YEAR_GROUPS[label].push(i);
+  });
+}
+function populateYearSelect(defaultLabel){
+  const ySel=document.getElementById("trip-year-sel");
+  ySel.innerHTML=YEAR_ORDER.map(label=>`<option value="${escHtml(label)}">${escHtml(label)}</option>`).join("");
+  ySel.value=defaultLabel;
+}
+function populateTripSelect(yearLabel, defaultGlobalIdx){
+  const tSel=document.getElementById("trip-sel");
+  const idxs=YEAR_GROUPS[yearLabel]||[];
+  tSel.innerHTML=idxs.map(i=>{
+    const t=TRIPS[i];
+    const md=t.dateObj?`${t.dateObj.getMonth()+1}/${t.dateObj.getDate()} `:(t.dateRaw?t.dateRaw+" ":"");
+    return `<option value="${i}">${escHtml(md+(t.title||"（無題の旅）"))}</option>`;
+  }).join("");
+  if(defaultGlobalIdx!=null) tSel.value=String(defaultGlobalIdx);
 }
 
 async function loadShiori(){
-  const fail=msg=>{ document.getElementById("trip-body").innerHTML=`<div class="loading">${msg}</div>`; document.getElementById("trip-map").hidden=true; };
   let rows;
   try{ const r=await fetchCSV(URL_SHIORI); rows=cleanRows(r.data); }
-  catch(e){ fail("読み込みに失敗しました。ネットワーク環境をご確認ください。"); return; }
+  catch(e){
+    document.getElementById("sch-body").innerHTML='<div class="loading">読み込みに失敗しました。ネットワーク環境をご確認ください。</div>';
+    document.getElementById("trip-year-sel").innerHTML='<option>読み込み失敗</option>';
+    document.getElementById("trip-sel").innerHTML='<option>読み込み失敗</option>';
+    return;
+  }
   TRIPS=buildTrips(rows);
-  if(!TRIPS.length){ fail("旅の記録がまだありません"); return; }
-  const groups=[];
-  TRIPS.forEach((t,i)=>{
-    const y=t.dateObj ? `${t.dateObj.getFullYear()}年` : "日付未定";
-    if(!groups.length || groups[groups.length-1].y!==y) groups.push({y, opts:[]});
-    const md=t.dateObj?`${t.dateObj.getMonth()+1}/${t.dateObj.getDate()} `:"";
-    groups[groups.length-1].opts.push(`<option value="${i}">${escHtml(md+(t.title||"（無題の旅）"))}</option>`);
-  });
-  const sel=document.getElementById("trip-sel");
-  sel.innerHTML=groups.map(g=>`<optgroup label="${g.y}">${g.opts.join("")}</optgroup>`).join("");
-  sel.onchange=()=>showTrip(Number(sel.value));
-  document.getElementById("trip-prev").onclick=()=>showTrip(currentIdx-1);
-  document.getElementById("trip-next").onclick=()=>showTrip(currentIdx+1);
-  showTrip(pickDefaultTrip(TRIPS));
+  const ySel=document.getElementById("trip-year-sel");
+  const tSel=document.getElementById("trip-sel");
+  if(!TRIPS.length){
+    ySel.innerHTML='<option>データがありません</option>';
+    tSel.innerHTML='<option>データがありません</option>';
+    document.getElementById("sh-hero").innerHTML="";
+    document.getElementById("sch-tabs").innerHTML="";
+    document.getElementById("sch-body").innerHTML='<div class="loading">スケジュールがありません</div>';
+    return;
+  }
+  buildYearGroups(TRIPS);
+  {
+    const t0=new Date(); t0.setHours(0,0,0,0);
+    const done=TRIPS.filter(t=>t.dateObj && t.dateObj<=t0);
+    const nights=done.reduce((s,t)=>s+tripSpan(t)-1,0), places=done.reduce((s,t)=>s+t.stops,0);
+    document.getElementById("trip-total").innerHTML=done.length
+      ? `これまで <strong>${done.length}</strong> 回・<strong>${nights}</strong> 泊・<strong>${places}</strong> か所` : "";
+  }
+  const di=pickDefaultTrip(TRIPS);
+  const defaultLabel=yearLabelOf(TRIPS[di]);
+  populateYearSelect(defaultLabel);
+  populateTripSelect(defaultLabel, di);
+  renderShiori(di);
+
+  ySel.onchange=()=>{
+    const label=ySel.value;
+    const firstIdx=(YEAR_GROUPS[label]||[])[0];
+    populateTripSelect(label, firstIdx);
+    if(firstIdx!=null) renderShiori(firstIdx);
+  };
+  tSel.onchange=()=>renderShiori(Number(tSel.value));
+}
+
+/* 選んでいる旅行名がセレクトに収まらなければ、セレクトを1行まるごと使う */
+let _measureCtx=null;
+function fitTripSelect(){
+  const box=document.getElementById("trip-selbox"), ySel=document.getElementById("trip-year-sel"), tSel=document.getElementById("trip-sel");
+  if(!box || !tSel.options.length || !box.offsetWidth) return;
+  const opt=tSel.options[tSel.selectedIndex]; if(!opt) return;
+  _measureCtx=_measureCtx||document.createElement("canvas").getContext("2d");
+  const cs=getComputedStyle(tSel);
+  _measureCtx.font=`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const need=_measureCtx.measureText(opt.text).width+parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight)+4;
+  const avail=box.clientWidth-ySel.offsetWidth-parseFloat(getComputedStyle(box).columnGap||6);
+  box.classList.toggle("stack", need>avail);
+}
+window.addEventListener("resize", fitTripSelect);
+
+/* 旅の色：出発した季節で決まる（春 / 夏 / 秋 / 冬） */
+const SEASON_COLORS=["#b8336a","#00754a","#bd4700","#1d57a5"];
+function seasonColor(t){
+  if(!t.dateObj) return "#333333";
+  return SEASON_COLORS[Math.floor(((t.dateObj.getMonth()+10)%12)/3)];
+}
+/* 駅名標の帯：左がひとつ前の旅、右がひとつ後の旅 */
+function signNeighbor(i, dir){
+  const t=TRIPS[i];
+  if(!t) return `<span class="sign-nb ${dir}"></span>`;
+  const y=t.dateObj?`${t.dateObj.getFullYear()}年${t.dateObj.getMonth()+1}月`:"日付未定";
+  return `<button type="button" class="sign-nb ${dir}" onclick="goTrip(${i},'${dir}')" aria-label="${dir==="prev"?"前の旅":"次の旅"}：${escHtml(t.title||"（無題の旅）")}">
+    <span class="sign-nb-name">${escHtml(t.title||"（無題の旅）")}</span><span class="sign-nb-date">${y}</span></button>`;
+}
+function goTrip(i, dir){
+  const t=TRIPS[i]; if(!t) return;
+  const label=yearLabelOf(t);
+  document.getElementById("trip-year-sel").value=label;
+  populateTripSelect(label, i);
+  renderShiori(i);
+  const b=document.querySelector(`button.sign-nb.${dir}`)||document.querySelector("button.sign-nb");
+  if(b) b.focus({preventScroll:true});
+}
+
+function renderShiori(idx){
+  const t=TRIPS[idx]; if(!t) return;
+  currentIdx=idx;
+  if(t.key!==currentTripKey){
+    currentTripKey=t.key;
+    // 旅行中ならその日のタブを最初に開く
+    const td=tripTodayDay(t);
+    const di=td ? t.dayList.findIndex(d=>d.day===td) : -1;
+    currentDay=di>=0?di:0;
+  }
+  fitTripSelect();
+
+  const span=tripSpan(t);
+  let when=escHtml(t.dateRaw||"日付未定");
+  if(t.dateObj){
+    const y=t.dateObj.getFullYear();
+    when=`${y}年 ${fmtMD(t.dateObj)}`+(span>1?` 〜 ${fmtMD(addDays(t.dateObj, span-1))}`:"");
+  }
+  document.getElementById("shiori").style.setProperty("--line", seasonColor(t));
+  document.getElementById("sh-hero").innerHTML=`
+    <div class="sign-top">
+      <div class="sign-date">${when}</div>
+      ${countdownHtml(t)}
+    </div>
+    <h1 class="sign-name${(t.title||"").length>14?" long":""}">${escHtml(t.title||"（無題の旅）")}</h1>
+    <p class="sign-meta"><span>${span===1?"日帰り":`${span-1}泊${span}日`}</span><span>${t.stops}か所</span></p>
+    <div class="sign-band">${signNeighbor(idx-1,"prev")}<i class="sign-here" aria-hidden="true"></i>${signNeighbor(idx+1,"next")}</div>`;
+
+  renderSchedule(t);
 }
 
 /* "9:30" "09:30" "9時30分" → 分。読めなければ null */
@@ -151,223 +275,54 @@ function stayText(arr, dep){
   const n=d-a, h=Math.floor(n/60), m=n%60;
   return (h?`${h}時間`:"")+(m?`${m}分`:"");
 }
-
-let openPart=null;      // 開いている時間帯（午前・午後・夜）の番号
-function showTrip(i){
-  const t=TRIPS[i]; if(!t) return;
-  currentIdx=i; openPart=null;
-  const td=tripTodayDay(t), di=td ? t.dayList.findIndex(d=>d.day===td) : -1;   // 旅行中ならその日から
-  currentDay=Math.max(0, di);
-  const [c,fill]=seasonColor(t), root=document.getElementById("shiori");
-  root.style.setProperty("--line", c); root.style.setProperty("--area", fill);
-
-  const title=t.title||"（無題の旅）", h=document.getElementById("trip-name");
-  h.textContent=title; h.classList.toggle("long", title.length>9);
-  document.getElementById("trip-sel").value=String(i);
-  const name=j=>TRIPS[j] ? (TRIPS[j].title||"（無題の旅）") : "";
-  [["trip-prev",i-1,"前の旅"],["trip-next",i+1,"次の旅"]].forEach(([id,j,l])=>{
-    const b=document.getElementById(id); b.disabled=!TRIPS[j]; b.setAttribute("aria-label", TRIPS[j]?`${l}：${name(j)}`:`${l}はありません`);
-  });
-  document.getElementById("trip-meta").innerHTML=tripMeta(t).map(x=>`<span>${x}</span>`).join("");
-  document.getElementById("trip-days").innerHTML=t.dayList.length<2 ? "" : t.dayList.map((d,k)=>
-    `<button type="button" data-k="${k}">${d.day}日目${td===d.day?'<i>今日</i>':""}</button>`).join("");
-  document.querySelectorAll("#trip-days button").forEach(b=>b.onclick=()=>{ currentDay=Number(b.dataset.k); openPart=null; renderDay(); });
-  renderDay();
-  prepareTripMap(t);
-}
-function tripMeta(t){
-  const span=tripSpan(t), out=[];
-  if(t.dateObj){
-    const y=t.dateObj.getFullYear()===new Date().getFullYear() ? "" : `${t.dateObj.getFullYear()}年 `;
-    out.push(y+fmtMD(t.dateObj)+(span>1?`〜${fmtMD(addDays(t.dateObj, span-1))}`:""));
-  }else out.push(escHtml(t.dateRaw||"日付未定"));
-  if(span>1) out.push(`${span-1}泊${span}日`);
-  const du=t.dateObj ? daysUntil(t.dateObj) : -1;
-  if(du>0) out.push(`<b>あと${du}日</b>`); else if(du===0) out.push("<b>今日出発</b>"); else if(tripTodayDay(t)) out.push("<b>旅行中</b>");
-  return out;
-}
-
-/* その日の場所を 午前 / 午後 / 夜 に分ける。時刻のない場所は直前の場所と同じ時間帯に入れる */
-const PART_NAMES=["午前","午後","夜"];
-function dayParts(items){
-  let last=null, cur=0;
-  const parts=[[],[],[]];
-  items.forEach(s=>{
-    let m=toMin(s.arr||s.dep||"");
-    if(m!=null){
-      if(last!=null && m<last-360) m+=1440;      // 日付をまたいだ深夜
-      last=m; cur = m<720 ? 0 : m<1080 ? 1 : 2;
-    }
-    s.part=cur; parts[cur].push(s);
-  });
-  return parts;
-}
-function stopHtml(s){
-  const time=s.arr||s.dep||"", stay=stayText(s.arr, s.dep);
-  const until=(s.arr && s.dep) ? `<small>〜${escHtml(s.dep)}${stay?`（${stay}）`:""}</small>` : "";
-  return `<li><time>${escHtml(time)}</time><div>${escHtml(s.name||"（未設定）")}${until}${s.note?`<p>${escHtml(s.note)}</p>`:""}</div></li>`;
-}
-function renderDay(){
-  const t=TRIPS[currentIdx], d=t.dayList[currentDay], box=document.getElementById("trip-body");
-  document.querySelectorAll("#trip-days button").forEach((b,k)=>{ b.classList.toggle("on", k===currentDay); b.setAttribute("aria-pressed", k===currentDay); });
-  const items=d?d.items:[];
-  if(!items.length){ box.innerHTML='<div class="loading">予定がありません</div>'; drawTripMap(); return; }
-  const parts=dayParts(items);
-  if(items.length===1){ box.innerHTML=`<ul class="stops only">${stopHtml(items[0])}</ul>`; }
-  else if(items.length<=5){ box.innerHTML=`<ul class="stops">${items.map(stopHtml).join("")}</ul>`; }
-  else{
-    box.innerHTML=parts.map((g,k)=>{
-      if(!g.length) return "";
-      const pl=g.filter(s=>s.place).map(s=>s.place.short), a=pl[0], b=pl[pl.length-1];
-      const times=g.map(s=>s.arr||s.dep).filter(Boolean);
-      const sum=g.length===1 ? (g[0].name||"") : a ? (a===b ? a : `${a} から ${b}`) : (times.length?`${times[0]}〜${times[times.length-1]}`:"");
-      const on=openPart===k;
-      return `<section class="part${on?" open":""}"><button type="button" data-k="${k}" aria-expanded="${on}"><b>${PART_NAMES[k]}</b><span>${escHtml(sum)}</span><em>${g.length}か所</em><i aria-hidden="true"></i></button><ul class="stops">${g.map(stopHtml).join("")}</ul></section>`;
-    }).join("");
-    box.querySelectorAll(".part > button").forEach(b=>b.onclick=()=>{
-      const k=Number(b.dataset.k); openPart = openPart===k ? null : k;
-      renderDay();
-      const nb=box.querySelector(`.part > button[data-k="${k}"]`); if(nb) nb.focus({preventScroll:true});
-    });
+function durText(n){ const h=Math.floor(n/60), m=n%60; return (h?`${h}時間`:"")+(m?`${m}分`:"")||"0分"; }
+/* 左＝着いた時刻（大きく）。到着時刻がない最初の場所だけは出発時刻に「発」を付ける。
+   名前の下に「〜出発（滞在）」、次の場所との間に「移動 ◯」 */
+function schItemHtml(s, next){
+  const time = s.arr ? `<div class="sch-time">${escHtml(s.arr)}</div>`
+             : s.dep ? `<div class="sch-time">${escHtml(s.dep)}<i>発</i></div>`
+             : `<div class="sch-time empty">－</div>`;
+  const stay=stayText(s.arr, s.dep);
+  const until=(s.arr && s.dep) ? `<div class="sch-until">〜${escHtml(s.dep)}${stay?`（${stay}）`:""}</div>` : "";
+  const note=s.note?`<div class="sch-note">${escHtml(s.note)}</div>`:"";
+  let move="";
+  if(next){
+    const a=toMin(s.dep||""), b=toMin(next.arr||next.dep||"");
+    if(a!=null && b!=null && b>a) move=`<div class="sch-move">移動 ${durText(b-a)}</div>`;
   }
-  drawTripMap();
+  return `<div class="sch-item">
+      ${time}
+      <div class="sch-body">
+        <div class="sch-title">${escHtml(s.name||"（未設定）")}</div>
+        ${until}${note}${move}
+      </div>
+    </div>`;
 }
-
-/* ---------- 旅の地図 ----------
-   場所の名前に入っている市区町村名から、地図のどこかを割り出す。
-   名前に市区町村が入っていない有名な場所は、ここに [県, 市区町村] を足せば地図に出る */
-const PLACES={ "ユニバ":["大阪府","大阪市此花区"], "USJ":["大阪府","大阪市此花区"], "摩耶山":["兵庫県","神戸市灘区"], "三ノ宮":["兵庫県","神戸市中央区"], "三宮":["兵庫県","神戸市中央区"], "六甲道":["兵庫県","神戸市灘区"], "板宿":["兵庫県","神戸市須磨区"], "有馬温泉":["兵庫県","神戸市北区"], "湯村温泉":["兵庫県","新温泉町"], "太陽公園":["兵庫県","姫路市"], "砥峰":["兵庫県","神河町"], "淡路島":["兵庫県","淡路市"] };
-const placeKey=s=>Object.keys(PLACES).find(k=>String(s).includes(k));
-const prefShort=p=>p==="北海道"?p:p.slice(0,-1);
-/* 旅の名前から県を探す：県名 → PLACES → 経県値シートの市区町村名（行った場所を優先） */
-function tripPrefs(title){
-  const s=String(title||"");
-  const hit=KK_PREFS.map(p=>p[0]).filter(p=>s.includes(prefShort(p)));
-  if(hit.length) return hit;
-  const k=placeKey(s); if(k) return [PLACES[k][0]];
-  let best=null;
-  KK.rows.forEach(r=>{
-    if(!r.pref || !r.name) return;
-    // 「神戸市長田区」は「神戸」でも「長田」でも引ける。同じ名前なら市を町村より優先（神戸市と岐阜の神戸町など）
-    const w=r.name.match(/^(.+)市(.+)区$/);
-    const names=w ? [[w[1],50],[w[2],0]] : [[r.name.replace(/[市区町村]$/,""), /市$/.test(r.name)?50:0]];
-    names.forEach(([n,bonus])=>{
-      if(n.length<2 || !s.includes(n)) return;
-      const score=(r.lv>0?100:0)+bonus+n.length;
-      if(!best || score>best.score) best={score, pref:r.pref};
-    });
-  });
-  return best?[best.pref]:[];
-}
-/* 旅全体で使う県（最大3つ）。立ち寄り先に「奈良市」のように正式名が入っていれば、その県も足す */
-function mapPrefs(t){
-  const out=tripPrefs(t.title), n={};
-  t.dayList.forEach(d=>d.items.forEach(s=>{
-    const k=placeKey(s.name); if(k){ n[PLACES[k][0]]=(n[PLACES[k][0]]||0)+1; return; }
-    const r=KK.rows.find(r=>r.lv>0 && r.pref && r.name.length>2 && s.name.includes(r.name) && !(out.length && KK.rows.some(q=>q!==r && q.name===r.name && out.includes(q.pref))));
-    if(r) n[r.pref]=(n[r.pref]||0)+1;
-  }));
-  Object.keys(n).sort((a,b)=>n[b]-n[a]).forEach(p=>{ if(!out.includes(p)) out.push(p); });
-  return out.slice(0,3);
-}
-
-const TM={ token:0, key:"", geo:null, ready:null };
-const TM_KX=Math.cos(35.5*Math.PI/180), tmXY=([x,y])=>[(x-135)*TM_KX*1000, (36-y)*1000];
-/* 県の地図 → { units:{ "神戸市長田区":{...} }, svg } */
-function buildTripGeo(geos){
-  const units={}; let voids="";
-  geos.forEach(geo=>(geo.features||[]).forEach(f=>{
-    if(!f.geometry) return;
-    const inf=kkFeatInfo(f.properties||{});
-    const polys=f.geometry.type==="Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
-    const u=inf.real ? (units[inf.name]=units[inf.name]||{ city:inf.city, ward:inf.ward, name:inf.name, d:"", a:0 }) : null;
-    polys.forEach(rings=>rings.forEach((r,i)=>{
-      const q=r.map(tmXY), d="M"+q.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join("L")+"Z";
-      if(!u){ voids+=d; return; }
-      u.d+=d;
-      if(i) return;
-      let a=0,x=0,y=0;                         // いちばん大きい島の重心を代表点にする
-      for(let j=0;j<q.length-1;j++){ const c=q[j][0]*q[j+1][1]-q[j+1][0]*q[j][1]; a+=c; x+=(q[j][0]+q[j+1][0])*c; y+=(q[j][1]+q[j+1][1])*c; }
-      if(Math.abs(a)>u.a){ u.a=Math.abs(a); u.c=[x/3/a, y/3/a]; u.box=q.reduce((b,p)=>[Math.min(b[0],p[0]),Math.min(b[1],p[1]),Math.max(b[2],p[0]),Math.max(b[3],p[1])],[Infinity,Infinity,-Infinity,-Infinity]); }
-    }));
-  }));
-  Object.keys(units).forEach(k=>{ if(!units[k].c) delete units[k]; });
-  const list=Object.values(units);
-  return { units, list, svg:`<path class="tm-m" d="${voids}"/>`+list.map(u=>`<path class="tm-m" data-u="${escHtml(u.name)}" d="${u.d}"/>`).join("") };
-}
-/* 名前 → 地図の場所 { short, c, units:[市区町村名...] }。いちばん長く一致した市区町村を採用 */
-function findPlace(name, geo){
-  const s=String(name||""), k=placeKey(s);
-  const of=(short,us)=>({ short, units:us.map(u=>u.name), c:us.reduce((m,u)=>u.a>m.a?u:m).c, box:us.reduce((m,u)=>u.a>m.a?u:m).box });
-  if(k && geo.units[PLACES[k][1]]) return of(k, [geo.units[PLACES[k][1]]]);
-  let best=null;
-  geo.list.forEach(u=>[[u.city,false],[u.ward,true]].forEach(([full,isWard])=>{
-    if(!full) return;
-    const base=full.replace(/[市区町村]$/,"");
-    const len = s.includes(full) ? full.length : (base.length>1 && base!=="中央" && s.includes(base)) ? base.length : 0;
-    if(len && (!best || len>best.len || (len===best.len && isWard && !best.isWard))) best={ len, isWard, full, base, city:u.city };
-  }));
-  if(!best) return null;
-  return of(best.base.length>1?best.base:best.full, geo.list.filter(u=>best.isWard ? u.ward===best.full && u.city===best.city : u.city===best.full));
-}
-async function prepareTripMap(t){
-  const token=++TM.token, box=document.getElementById("trip-map");
-  await KK.ready;
-  if(token!==TM.token) return;
-  const prefs=mapPrefs(t), key=prefs.join();
-  if(!prefs.length){ TM.geo=null; TM.key=""; box.innerHTML=""; box.hidden=true; return; }
-  if(key!==TM.key){
-    let geos;
-    try{ geos=(await Promise.all(prefs.map(kkLoadGeo))).map(g=>g[0]); }
-    catch(e){ if(token===TM.token){ TM.geo=null; TM.key=""; box.innerHTML=""; box.hidden=true; } return; }
-    if(token!==TM.token) return;
-    TM.geo=buildTripGeo(geos); TM.key=key;
-    box.innerHTML=`<svg id="tm-svg" role="img" preserveAspectRatio="xMidYMid meet"><g>${TM.geo.svg}</g><g id="tm-over"></g></svg>`;
-  }
-  box.hidden=false;
-  t.dayList.forEach(d=>d.items.forEach(s=>{ s.place=findPlace(s.name, TM.geo); }));
-  // 立ち寄り先から場所が分からないときは、旅の名前の地名を使う（県名だけの旅は県全体を見せる）
-  t.place = KK_PREFS.some(p=>String(t.title).includes(prefShort(p[0]))) ? null : findPlace(t.title, TM.geo);
-  t.mapped=true;
-  renderDay();
-}
-function drawTripMap(){
-  const t=TRIPS[currentIdx], svg=document.getElementById("tm-svg"), box=document.getElementById("trip-map");
-  if(!t || !t.mapped || !TM.geo || !svg || box.hidden || !box.clientWidth) return;
-  const items=(t.dayList[currentDay]||{items:[]}).items, W=box.clientWidth, H=box.clientHeight;
-  const pts=[];
-  items.forEach(s=>{ if(s.place && (!pts.length || pts[pts.length-1].p.short!==s.place.short)) pts.push({ p:s.place, part:s.part }); });
-  if(!pts.length && t.place) pts.push({ p:t.place, part:null });
-  const on=new Set(); items.forEach(s=>{ if(s.place && (openPart==null || s.part===openPart)) s.place.units.forEach(u=>on.add(u)); });
-  const weak=new Set(); items.forEach(s=>{ if(s.place) s.place.units.forEach(u=>weak.add(u)); });
-  if(!weak.size && t.place) t.place.units.forEach(u=>on.add(u));
-  const whole=!pts.length;
-  svg.querySelectorAll("[data-u]").forEach(p=>{ const u=p.dataset.u; p.setAttribute("class", "tm-m"+(whole||on.has(u)?" on":weak.has(u)?" weak":"")); });
-
-  // 表示範囲：回った場所が収まるように寄る
-  const boxes = whole ? TM.geo.list.filter(u=>u.a>0).map(u=>u.box) : pts.map(({p})=>[p.c[0],p.c[1],p.c[0],p.c[1]]);
-  let v=boxes.reduce((b,q)=>[Math.min(b[0],q[0]),Math.min(b[1],q[1]),Math.max(b[2],q[2]),Math.max(b[3],q[3])],[Infinity,Infinity,-Infinity,-Infinity]);
-  const pad=whole?20:Math.max(70, 330-Math.max(v[2]-v[0], v[3]-v[1])*.5);
-  v=[v[0]-pad, v[1]-pad*.8, v[2]+pad, v[3]+pad*.8];
-  const px=Math.max((v[2]-v[0])/W, (v[3]-v[1])/H), vw=W*px, vh=H*px, x0=(v[0]+v[2]-vw)/2, y0=(v[1]+v[3]-vh)/2;
-  svg.setAttribute("viewBox", [x0,y0,vw,vh].map(n=>n.toFixed(1)).join(" "));
-
-  const act=openPart==null ? pts : pts.filter(p=>p.part===openPart);
-  const ends=act.length ? [act[0], act[act.length-1]] : [];
-  const lines=pts.slice(1).map((b,i)=>`<path class="tm-l${openPart!=null && b.part!==openPart?" off":""}" d="M${pts[i].p.c}L${b.p.c}"/>`).join("");
-  const dots=pts.map(p=>`<circle cx="${p.p.c[0]}" cy="${p.p.c[1]}" r="${(ends.includes(p)?5:2.8)*px}"/>`).join("");
-  let prev=null;
-  const labels=ends.filter((p,i)=>ends.findIndex(q=>q.p.short===p.p.short)===i).map(({p})=>{
-    const sx=(p.c[0]-x0)/px, sy=(p.c[1]-y0)/px;
-    let left=sx+16+p.short.length*14>W-8;
-    if(prev && Math.abs(prev.sy-sy)<18 && Math.abs(prev.sx-sx)<90) left=!prev.left;      // 2つが近いときは左右に分ける
-    prev={sx,sy,left};
-    return `<text x="${p.c[0]+(left?-10:10)*px}" y="${p.c[1]+4.5*px}" font-size="${13*px}" stroke-width="${3.5*px}"${left?' text-anchor="end"':""}>${escHtml(p.short)}</text>`;
+function renderSchedule(t){
+  const days=t.dayList;
+  if(currentDay>days.length-1) currentDay=0;
+  const td=tripTodayDay(t);
+  document.getElementById("sch-tabs").innerHTML=days.map((d,i)=>{
+    const sub=t.dateObj?`<span class="tab-sub">${fmtMD(addDays(t.dateObj, d.day-1))}</span>`:"";
+    const today=td===d.day?`<span class="tab-today">今日</span>`:"";
+    return `<button class="day-tab${i===currentDay?" active":""}" onclick="selectDay(${i})" aria-pressed="${i===currentDay}">${d.day}日目${sub}${today}</button>`;
   }).join("");
-  document.getElementById("tm-over").innerHTML=lines+dots+labels;
-  svg.setAttribute("aria-label", whole ? `${TM.key.replace(/,/g,"・")}の地図` : `回った場所：${pts.map(p=>p.p.short).join("、")}`);
+  const d=days[currentDay];
+  document.getElementById("sch-sub").textContent=d?`${d.items.length}か所`:"";
+  document.getElementById("sch-body").innerHTML=d?`<div class="sch-list">${d.items.map((s,i)=>schItemHtml(s, d.items[i+1])).join("")}</div>`:'<div class="loading">予定がありません</div>';
 }
-window.addEventListener("resize", drawTripMap);
+function selectDay(i){
+  currentDay=i;
+  const t=TRIPS.find(x=>x.key===currentTripKey);
+  if(t) renderSchedule(t);
+  const a=document.getElementById("sch-anchor");
+  // 日程を下まで読んでいたときだけ、その日の先頭まで戻す（上にいるときは画面を動かさない）
+  if(a){
+    const nav=document.querySelector("nav"), navH=nav?nav.offsetHeight:0;
+    const top=a.getBoundingClientRect().top;
+    if(top<navH) window.scrollTo({top:Math.max(0, window.scrollY+top-navH-8), behavior:prefersReduced()?"auto":"smooth"});
+  }
+}
 
 /* ---------- ヒストリー ---------- */
 async function loadHistory(){
@@ -546,7 +501,6 @@ const KK_MAX=KK_LEVELS[0].lv;
 const KK_BY_LV={}; KK_LEVELS.forEach(l=>KK_BY_LV[l.lv]=l);
 const KK={ rows:[], note:"", pref:null, feats:[], byCode:{}, rec:{}, selected:null, filter:null,
            home:null, limit:null, minW:1, view:null, anim:0, geoCache:{}, token:0 };
-KK.ready=new Promise(r=>{ KK.setReady=r; });      // 経県値シートを読み終えたら（失敗でも）完了
 
 const kkZen2Han=s=>String(s||"").replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));
 function kkNormName(s){ return String(s||"").replace(/[\s\u3000]/g,""); }
@@ -644,7 +598,6 @@ async function loadKeiken(){
     }
     catch(e){ KK.note="経県値シートを読み込めませんでした。シートが「ウェブに公開」されているか、URLが正しいかを確認してください。"; }
   }
-  KK.setReady();
   kkRenderNation();
   kkShowPref(KK_PREF_IDX[KK_PREF_DEFAULT]!=null ? KK_PREF_DEFAULT : "東京都");
 }
