@@ -74,7 +74,6 @@ function applyPage(page){
   document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
   const el=document.getElementById(page); if(!el) return;
   el.classList.add("active");
-  document.documentElement.classList.toggle("light", page==="shiori");   // 旅の記録だけ白地
   const nav=NAV_OF[page]||page;
   document.querySelectorAll(".nav-btn").forEach(b=>b.classList.toggle("active", b.dataset.nav===nav));
   window.scrollTo(0,0);
@@ -445,7 +444,7 @@ async function loadKaji(){
   });
 
   // 人ごとの色はどのカードでも同じにする（並び順も固定）
-  const PERSON_COLORS=["#4a8cf0","#f2b632","#1fa577","#e0558d"];
+  const PERSON_COLORS=["#1d57a5","#f2b632","#00754a","#b8336a"];
   const order=Array.from(people);
   const colorOf=p=>PERSON_COLORS[order.indexOf(p)%PERSON_COLORS.length];
 
@@ -494,7 +493,7 @@ const KK_LEVELS=[
   {lv:3, label:"宿泊", note:"1泊以上した",               color:"#d23a34", words:["宿泊","泊","住んだ","居住","住"]},
   {lv:2, label:"訪問", note:"観光や用事で歩き回った",     color:"#f2b632", words:["訪問","訪れ","観光","遊んだ","降り立った","降りた"]},
   {lv:1, label:"通過", note:"電車や車で通っただけ",       color:"#8ec5e8", words:["通過","乗り換え"]},
-  {lv:0, label:"未踏", note:"行ったことがない",           color:"#343c40", words:["未踏","なし"]}
+  {lv:0, label:"未踏", note:"行ったことがない",           color:"#ffffff", words:["未踏","なし"]}
 ];
 KK_LEVELS.forEach(l=>l.tag=`${l.lv}：${l.label}`);
 const KK_MAX=KK_LEVELS[0].lv;
