@@ -170,20 +170,73 @@ button.sign-nb:focus-visible{outline-color:#fff;outline-offset:-5px;}
   #shiori .day-tab.active{background:none;}
 }
 
-/* ---------- 当番表（掃除・家事） ---------- */
+/* ---------- 掃除当番：何日前にやったかのパネル ---------- */
+.cl-group + .cl-group{margin-top:36px;}
+.cl-head{display:flex;align-items:baseline;gap:16px;margin-bottom:10px;font-size:13px;color:var(--text2);}
+.cl-head .duty-who{margin-right:auto;}
+.cl-head b{font-size:15px;color:var(--ink);}
+.cl-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;}
+.cl-tile{display:flex;flex-direction:column;aspect-ratio:1;min-width:0;padding:12px 14px;color:#000;background:var(--fill);}
+.cl-tile.ok,.cl-key .ok::before{background:#8ec5e8;}
+.cl-tile.soon,.cl-key .soon::before{background:#f2b632;}
+.cl-tile.late,.cl-key .late::before{background:#d23a34;}
+.cl-tile.late{color:#fff;}
+.cl-tile h3{font-size:15px;font-weight:700;line-height:1.35;overflow-wrap:anywhere;}
+.cl-day{margin:auto 0;font-size:60px;font-weight:800;line-height:1;letter-spacing:-.04em;white-space:nowrap;}
+.cl-day small{margin-left:4px;font-size:13px;font-weight:700;letter-spacing:0;}
+.cl-day.txt{font-size:28px;letter-spacing:0;}
+.cl-tile p{display:flex;justify-content:space-between;gap:4px;font-size:12px;font-weight:600;white-space:nowrap;}
+.cl-key{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:18px;list-style:none;font-size:12px;color:var(--text2);}
+.cl-key li{display:flex;align-items:center;gap:6px;}
+.cl-key li::before{content:"";width:12px;height:12px;}
+@media(max-width:719px){
+  .cl-group + .cl-group{margin-top:26px;}
+  .cl-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .cl-tile{padding:9px 10px;}
+  .cl-tile h3{font-size:13px;}
+  .cl-day{font-size:40px;} .cl-day small{margin-left:2px;font-size:11px;} .cl-day.txt{font-size:20px;}
+  .cl-tile p{font-size:11px;}
+}
+
+/* ---------- 家事当番：左右に分けた対戦表 ---------- */
+.vs{max-width:860px;margin:0 auto;}
+.vs-top{display:flex;justify-content:space-between;}
+.vs-top > div + div{text-align:right;}
+.vs-top h2{font-size:15px;font-weight:700;color:var(--ink);}
+.vs-top strong{display:block;font-size:76px;font-weight:800;line-height:1.05;letter-spacing:-.04em;color:var(--ink);}
+.vs-total{display:flex;gap:3px;height:26px;margin:8px 0 22px;}
+.vs-total span:first-child,.vs-side.l i{background:var(--l);}
+.vs-total span:last-child,.vs-side.r i{background:var(--r);}
+.vs-row summary{display:grid;grid-template-columns:minmax(0,1fr) 110px minmax(0,1fr);align-items:center;min-height:46px;list-style:none;cursor:pointer;}
+.vs-row summary::-webkit-details-marker{display:none;}
+.vs-row summary:hover h3{text-decoration:underline;text-underline-offset:4px;}
+.vs-row h3{font-size:14px;font-weight:700;line-height:1.35;text-align:center;color:var(--ink);overflow-wrap:anywhere;}
+.vs-side{display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;}
+.vs-side.r{grid-template-columns:minmax(0,1fr) 34px;}
+.vs-side i{height:20px;min-width:2px;}
+.vs-side.l i{justify-self:end;}
+.vs-side.r i{order:-1;}
+.vs-side.r b{text-align:right;}
+.vs-side b{font-size:15px;font-weight:500;color:var(--text2);}
+.vs-side.win b{font-weight:800;color:var(--ink);}
+.vs-side.zero i{visibility:hidden;}
+.vs-row > p{display:flex;justify-content:space-between;padding:0 0 12px;font-size:12px;color:var(--text2);}
+.vs-hint{margin-top:16px;text-align:center;font-size:12px;color:var(--text3);}
+@media(max-width:719px){
+  .vs-top strong{font-size:52px;}
+  .vs-total{height:20px;margin-bottom:14px;}
+  .vs-row summary{grid-template-columns:minmax(0,1fr) 76px minmax(0,1fr);min-height:42px;}
+  .vs-row h3{font-size:13px;}
+  .vs-side{grid-template-columns:26px minmax(0,1fr);} .vs-side.r{grid-template-columns:minmax(0,1fr) 26px;}
+  .vs-side i{height:16px;} .vs-side b{font-size:14px;}
+}
+
+/* ---------- 名札と、家事が2人以外のときの一覧 ---------- */
 .duty-grid{border-top:2px solid var(--ink);}
 .duty{border-bottom:1px solid var(--rule);}
 .duty-name{font-size:16px;font-weight:700;line-height:1.4;color:var(--ink);overflow-wrap:anywhere;}
-.clean{display:grid;grid-template-columns:minmax(0,1.3fr) 130px 90px minmax(0,1.4fr) auto;align-items:center;gap:4px 20px;padding:17px 0;}
 .duty-who{justify-self:start;padding:3px 11px 4px;background:#000;color:#fff;font-weight:800;font-size:14px;line-height:1.4;box-shadow:inset 0 0 0 2px #000,inset 0 0 0 3px rgba(255,255,255,.6);}
 .duty-who.none{background:none;box-shadow:inset 0 0 0 1px var(--rule2);color:var(--text2);font-family:inherit;font-weight:500;font-size:13px;}
-.duty-freq{font-weight:600;}
-.duty-last{color:var(--text2);}
-.duty-last b{color:var(--text);}
-.duty-nums{display:flex;gap:20px;color:var(--text2);white-space:nowrap;}
-.duty-nums b{display:inline-block;min-width:1.6em;margin-left:4px;text-align:right;font-size:17px;line-height:1.3;color:var(--ink);}
-.duty-nums .zero b{color:var(--rule2);font-weight:500;}
-.miss,.miss b{color:var(--warn) !important;}
 .none-red{color:var(--warn);font-weight:600;}
 .chore{display:grid;grid-template-columns:150px minmax(0,1fr) 90px;align-items:center;gap:8px 24px;padding:20px 0;}
 .duty-total{order:3;text-align:right;color:var(--text2);white-space:nowrap;}
@@ -197,12 +250,6 @@ button.sign-nb:focus-visible{outline-color:#fff;outline-offset:-5px;}
 .split-legend em{font-style:normal;font-size:13px;color:var(--text2);}
 .split-legend em.none-red{color:var(--warn);}
 @media(max-width:719px){
-  .clean{grid-template-columns:auto auto 1fr;gap:6px 10px;padding:14px 0;}
-  .clean .duty-name{font-size:15px;}
-  .clean .duty-freq{justify-self:end;font-size:13px;}
-  .duty-last{grid-column:1/-1;font-size:13px;grid-row:2;}
-  .duty-nums{grid-column:1/-1;grid-row:2;justify-self:end;gap:12px;font-size:12px;align-items:baseline;}
-  .duty-nums b{min-width:0;font-size:15px;}
   .chore{grid-template-columns:minmax(0,1fr) auto;padding:16px 0;}
   .chore .duty-name{font-size:15px;}
   .duty-total{order:0;} .split{grid-column:1/-1;} .split-legend{grid-column:1/-1;}
