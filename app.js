@@ -353,7 +353,7 @@ async function loadHistory(){
     groups[groups.length-1].list.push(it);
   });
   body.innerHTML=groups.map(g=>`
-    <section class="hist-block"><h2 class="hist-year">${escHtml(g.y)}<span>${g.list.length}件</span></h2>
+    <section class="hist-block"><h2 class="hist-year">${escHtml(g.y)}</h2>
     <div class="hist-timeline">${g.list.map(it=>`
       <div class="hist-item">
         <div class="hist-date">${escHtml(it.dateRaw||"")}</div>
@@ -396,8 +396,8 @@ async function loadCleaning(){
     const sum=k=>g.list.reduce((n,it)=>n+(Number(it[k])||0),0);
     return `
     <section class="cl-group">
-      <header class="cl-head"><h2>${escHtml(g.person||"担当なし")}</h2><p>実施 ${sum("done")}</p><p>忘れ ${sum("missed")}</p></header>
-      ${g.list.map(cleanRow).join("")}
+      <header class="cl-head"><h2 class="duty-who${g.person?"":" none"}">${escHtml(g.person||"担当なし")}</h2><p>実施 <b>${sum("done")}</b></p><p>忘れ <b>${sum("missed")}</b></p></header>
+      <div class="cl-grid">${g.list.map(cleanTile).join("")}</div>
     </section>`;
   }).join("");
 }
@@ -412,13 +412,14 @@ function freqDays(v){
   if(/年/.test(s)) return 365/n;
   return null;
 }
-/* 線は「前にやってから次の予定まで」の進み具合。頻度の2倍を超えたら・未実施なら赤 */
-function cleanRow(it){
+/* 色：頻度どおり=水色 / 少し過ぎた=黄 / 頻度の2倍を超えた・未実施=赤 */
+function cleanTile(it){
   const d=pd(it.last), every=freqDays(it.freq), days=d ? Math.max(0, -daysUntil(d)) : null;
-  const late = days==null || (every!=null && days>every*2);
-  const fill = days==null ? 100 : every==null ? 0 : Math.min(100, days/every*100);
-  const text = days==null ? "未実施" : days===0 ? "今日" : `<b>${days}</b>日前`;
-  return `<div class="cl-row${late?" late":""}"><h3>${escHtml(it.name)}</h3><span class="cl-freq">${escHtml(it.freq||"")}</span><span class="cl-day">${text}</span><i class="cl-line"><i style="width:${fill.toFixed(1)}%"></i></i></div>`;
+  const lv = days==null ? "late" : every==null ? "none" : days<=every ? "ok" : days<=every*2 ? "soon" : "late";
+  const num = days==null ? '<span class="cl-day txt">未実施</span>'
+    : days===0 ? '<span class="cl-day txt">今日</span>'
+    : `<span class="cl-day">${days}<small>日前</small></span>`;
+  return `<div class="cl-tile ${lv}"><h3>${escHtml(it.name)}</h3>${num}<p><span>${escHtml(it.freq||"")}</span>${Number(it.missed)>0?`<span>忘れ${Number(it.missed)}</span>`:""}</p></div>`;
 }
 
 /* ---------- 家事当番（買い物・料理・ゴミ出し・洗濯・家計簿） ---------- */
@@ -466,7 +467,7 @@ async function loadKaji(){
   const colorOf=p=>PERSON_COLORS[order.indexOf(p)%PERSON_COLORS.length];
 
   // 2人のときは左右に分けた対戦表、それ以外の人数は1本の棒で見せる
-  if(order.length===2){ box.innerHTML=pairHtml(cards, order); return; }
+  if(order.length===2){ box.innerHTML=versusHtml(cards, order, colorOf); return; }
   box.classList.add("duty-grid");
   box.innerHTML=cards.map(c=>{
     const names=order.filter(p=>p in c.personCount);
@@ -487,13 +488,19 @@ async function loadKaji(){
   }).join("");
 }
 
-function pairHtml(cards, [L,Rr]){
+function versusHtml(cards, [L,Rr], colorOf){
   const n=(c,p)=>c.personCount[p]||0, sum=p=>cards.reduce((s,c)=>s+n(c,p),0);
-  const line=(l,r)=>`<i class="pr-line"><i style="width:${(l+r?l/(l+r)*100:0).toFixed(1)}%"></i></i>`;
+  const max=Math.max(1, ...cards.flatMap(c=>[n(c,L), n(c,Rr)])), l=sum(L), r=sum(Rr);
+  const side=(c,p,o,cls)=>`<span class="vs-side ${cls}${n(c,p)>n(c,o)?" win":""}${n(c,p)?"":" zero"}"><b>${n(c,p)}</b><i style="width:${(n(c,p)/max*100).toFixed(1)}%"></i></span>`;
   const last=(c,p)=>c.personLast[p] ? `最後 ${shortDate(c.personLast[p])}` : "まだ0回";
-  return `<div class="pr">
-    <div class="pr-top"><h2><i class="l"></i>${escHtml(L)}</h2><h2><i class="r"></i>${escHtml(Rr)}</h2><strong>${sum(L)}</strong><strong>${sum(Rr)}</strong></div>
-    ${cards.map(c=>`<details class="pr-row"><summary><span>${n(c,L)}</span><h3>${escHtml(c.chore)}</h3><span>${n(c,Rr)}</span>${line(n(c,L),n(c,Rr))}</summary><p><span>${last(c,L)}</span><span>${last(c,Rr)}</span></p></details>`).join("")}
+  return `<div class="vs" style="--l:${colorOf(L)};--r:${colorOf(Rr)}">
+    <div class="vs-top">
+      <div><h2>${escHtml(L)}</h2><strong>${l}</strong></div>
+      <div><h2>${escHtml(Rr)}</h2><strong>${r}</strong></div>
+    </div>
+    <div class="vs-total" role="img" aria-label="${escHtml(`${L} ${l}回、${Rr} ${r}回`)}"><span style="flex:${l||.001}"></span><span style="flex:${r||.001}"></span></div>
+    ${cards.map(c=>`<details class="vs-row"><summary>${side(c,L,Rr,"l")}<h3>${escHtml(c.chore)}</h3>${side(c,Rr,L,"r")}</summary><p><span>${last(c,L)}</span><span>${last(c,Rr)}</span></p></details>`).join("")}
+    <p class="vs-hint">家事を押すと、最後にやった日が出ます</p>
   </div>`;
 }
 
@@ -520,9 +527,9 @@ const KK_WARDS=(o=>{ const m={}; Object.keys(o).forEach(k=>m[k]=o[k].split(" "))
 
 /* レベル（3段階）。遠くからでも見分けやすいよう色の種類を変え、暖かい色ほど深く関わった場所 */
 const KK_LEVELS=[
-  {lv:3, label:"宿泊", note:"1泊以上した",               color:"#1f2224", words:["宿泊","泊","住んだ","居住","住"]},
-  {lv:2, label:"訪問", note:"観光や用事で歩き回った",     color:"#6f777b", words:["訪問","訪れ","観光","遊んだ","降り立った","降りた"]},
-  {lv:1, label:"通過", note:"電車や車で通っただけ",       color:"#cdd2d4", words:["通過","乗り換え"]},
+  {lv:3, label:"宿泊", note:"1泊以上した",               color:"#d23a34", words:["宿泊","泊","住んだ","居住","住"]},
+  {lv:2, label:"訪問", note:"観光や用事で歩き回った",     color:"#f2b632", words:["訪問","訪れ","観光","遊んだ","降り立った","降りた"]},
+  {lv:1, label:"通過", note:"電車や車で通っただけ",       color:"#8ec5e8", words:["通過","乗り換え"]},
   {lv:0, label:"未踏", note:"行ったことがない",           color:"#ffffff", words:["未踏","なし"]}
 ];
 KK_LEVELS.forEach(l=>l.tag=`${l.lv}：${l.label}`);
