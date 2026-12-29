@@ -385,22 +385,17 @@ async function loadCleaning(){
     done:get(3,c), missed:get(4,c), last:get(5,c)
   }));
 
-  const groups=[];
-  items.forEach(it=>{
-    let g=groups.find(g=>g.person===it.person);
-    if(!g) groups.push(g={ person:it.person, list:[] });
-    g.list.push(it);
-  });
-  groups.sort((x,y)=>(x.person?0:1)-(y.person?0:1));      // 担当なしは最後
-  box.innerHTML=groups.map(g=>{
-    const sum=k=>g.list.reduce((n,it)=>n+(Number(it[k])||0),0);
-    return `
-    <section class="cl-group">
-      <header class="cl-head"><h2 class="duty-who${g.person?"":" none"}">${escHtml(g.person||"担当なし")}</h2><p>実施 <b>${sum("done")}</b></p><p>忘れ <b>${sum("missed")}</b></p></header>
-      <div class="cl-grid">${g.list.map(cleanTile).join("")}</div>
-    </section>`;
-  }).join("");
+  const colorOf=personColors(items.map(it=>it.person));
+  box.innerHTML=`<div class="cl-row cl-th" aria-hidden="true"><span>場所</span><span>担当</span><span>頻度</span><span>実施</span><span>忘れ</span><span>最後にやった日</span></div>`
+    +items.map(it=>cleanRow(it, colorOf)).join("");
 }
+/* 人の色。名前の順で決めるので、掃除当番と家事当番で同じ人は同じ色になる。[背景, 文字] */
+const PERSON_COLORS=[["#c9a765","#000"],["#24323f","#fff"],["#7d8f86","#fff"],["#a9695c","#fff"]];
+function personColors(names){
+  const order=Array.from(new Set(names.filter(Boolean))).sort();
+  return p=>PERSON_COLORS[Math.max(0, order.indexOf(p))%PERSON_COLORS.length];
+}
+const personVars=c=>`--p:${c[0]};--pt:${c[1]}`;
 /* "毎日" "週1" "月2" "2週に1回" など → 何日ごとか。読めなければ null */
 function freqDays(v){
   const s=kkZen2Han(v), n=Number((s.match(/\d+/)||[1])[0])||1;
@@ -412,14 +407,19 @@ function freqDays(v){
   if(/年/.test(s)) return 365/n;
   return null;
 }
-/* 色：頻度どおり=水色 / 少し過ぎた=黄 / 頻度の2倍を超えた・未実施=赤 */
-function cleanTile(it){
+/* 頻度の2倍より空いている・未実施なら、日数を赤にする */
+function cleanRow(it, colorOf){
   const d=pd(it.last), every=freqDays(it.freq), days=d ? Math.max(0, -daysUntil(d)) : null;
-  const lv = days==null ? "late" : every==null ? "none" : days<=every ? "ok" : days<=every*2 ? "soon" : "late";
-  const num = days==null ? '<span class="cl-day txt">未実施</span>'
-    : days===0 ? '<span class="cl-day txt">今日</span>'
-    : `<span class="cl-day">${days}<small>日前</small></span>`;
-  return `<div class="cl-tile ${lv}"><h3>${escHtml(it.name)}</h3>${num}<p><span>${escHtml(it.freq||"")}</span>${Number(it.missed)>0?`<span>忘れ${Number(it.missed)}</span>`:""}</p></div>`;
+  const late = days==null || (every!=null && days>every*2), missed=Number(it.missed)||0;
+  const ago = days==null ? "未実施" : days===0 ? "今日" : `<b>${days}</b>日前`;
+  return `<div class="cl-row${late?" late":""}">
+    <h2>${escHtml(it.name)}</h2>
+    <span class="plate${it.person?"":" none"}"${it.person?` style="${personVars(colorOf(it.person))}"`:""}>${escHtml(it.person||"担当なし")}</span>
+    <span class="cl-freq">${escHtml(it.freq||"")}</span>
+    <span class="cl-n"><small>実施</small>${Number(it.done)||0}</span>
+    <span class="cl-n${missed?"":" zero"}"><small>忘れ</small>${missed}</span>
+    <span class="cl-last"><span>${ago}</span><small>${d?shortDate(it.last):""}</small></span>
+  </div>`;
 }
 
 /* ---------- 家事当番（買い物・料理・ゴミ出し・洗濯・家計簿） ---------- */
@@ -461,47 +461,20 @@ async function loadKaji(){
     return { chore, personCount, personLast };
   });
 
-  // 人ごとの色はどのカードでも同じにする（並び順も固定）
-  const PERSON_COLORS=["#1d57a5","#f2b632","#00754a","#b8336a"];
-  const order=Array.from(people);
-  const colorOf=p=>PERSON_COLORS[order.indexOf(p)%PERSON_COLORS.length];
-
-  // 2人のときは左右に分けた対戦表、それ以外の人数は1本の棒で見せる
-  if(order.length===2){ box.innerHTML=versusHtml(cards, order, colorOf); return; }
-  box.classList.add("duty-grid");
-  box.innerHTML=cards.map(c=>{
-    const names=order.filter(p=>p in c.personCount);
-    const total=names.reduce((s,p)=>s+c.personCount[p],0);
-    const bar=total
-      ? names.filter(p=>c.personCount[p]>0).map(p=>`<span style="flex:${c.personCount[p]};background:${colorOf(p)}"></span>`).join("")
-      : "";
-    const legend=names.map(p=>{
-      const cnt=c.personCount[p], last=c.personLast[p];
-      return `<span><i style="background:${colorOf(p)}"></i>${escHtml(p)} <b>${cnt}</b>${last?`<em>${shortDate(last)}</em>`:`<em class="none-red">未実施</em>`}</span>`;
-    }).join("");
-    return `<div class="duty chore">
-      <h2 class="duty-name">${escHtml(c.chore)}</h2>
-      <span class="duty-total">計<b>${total}</b>回</span>
-      <div class="split" role="img" aria-label="${escHtml(names.map(p=>`${p} ${c.personCount[p]}回`).join("、"))}">${bar}</div>
-      <div class="split-legend">${legend}</div>
+  const order=Array.from(people), colorOf=personColors(order);
+  const n=(c,p)=>c.personCount[p]||0;
+  const head=order.map(p=>`<div style="${personVars(colorOf(p))}"><span class="plate">${escHtml(p)}</span><strong>${cards.reduce((s,c)=>s+n(c,p),0)}<small>回</small></strong></div>`).join("");
+  box.innerHTML=`<div class="kj-top">${head}</div>`+cards.map(c=>{
+    const total=order.reduce((s,p)=>s+n(c,p),0);
+    const bar=order.filter(p=>n(c,p)>0).map(p=>`<span${order.length>1 && p===order[order.length-1]?' class="end"':""} style="flex-grow:${n(c,p)};${personVars(colorOf(p))}">${n(c,p)}</span>`).join("");
+    // 2人なら左右の位置で誰の日付か分かるので、名前は省く
+    const dates=order.map(p=>`<span>${order.length>2?`${escHtml(p)} `:""}${c.personLast[p]?shortDate(c.personLast[p]):"なし"}</span>`).join("");
+    return `<div class="kj-row">
+      <h2>${escHtml(c.chore)}</h2><span class="kj-total">計 ${total}回</span>
+      <div class="kj-bar" role="img" aria-label="${escHtml(order.map(p=>`${p} ${n(c,p)}回`).join("、"))}">${bar}</div>
+      <div class="kj-dates">${dates}</div>
     </div>`;
   }).join("");
-}
-
-function versusHtml(cards, [L,Rr], colorOf){
-  const n=(c,p)=>c.personCount[p]||0, sum=p=>cards.reduce((s,c)=>s+n(c,p),0);
-  const max=Math.max(1, ...cards.flatMap(c=>[n(c,L), n(c,Rr)])), l=sum(L), r=sum(Rr);
-  const side=(c,p,o,cls)=>`<span class="vs-side ${cls}${n(c,p)>n(c,o)?" win":""}${n(c,p)?"":" zero"}"><b>${n(c,p)}</b><i style="width:${(n(c,p)/max*100).toFixed(1)}%"></i></span>`;
-  const last=(c,p)=>c.personLast[p] ? `最後 ${shortDate(c.personLast[p])}` : "まだ0回";
-  return `<div class="vs" style="--l:${colorOf(L)};--r:${colorOf(Rr)}">
-    <div class="vs-top">
-      <div><h2>${escHtml(L)}</h2><strong>${l}</strong></div>
-      <div><h2>${escHtml(Rr)}</h2><strong>${r}</strong></div>
-    </div>
-    <div class="vs-total" role="img" aria-label="${escHtml(`${L} ${l}回、${Rr} ${r}回`)}"><span style="flex:${l||.001}"></span><span style="flex:${r||.001}"></span></div>
-    ${cards.map(c=>`<details class="vs-row"><summary>${side(c,L,Rr,"l")}<h3>${escHtml(c.chore)}</h3>${side(c,Rr,L,"r")}</summary><p><span>${last(c,L)}</span><span>${last(c,Rr)}</span></p></details>`).join("")}
-    <p class="vs-hint">家事を押すと、最後にやった日が出ます</p>
-  </div>`;
 }
 
 /* ---------- 経県値マップ（全国・市区町村単位） ----------
