@@ -520,9 +520,9 @@ const KK_WARDS=(o=>{ const m={}; Object.keys(o).forEach(k=>m[k]=o[k].split(" "))
 
 /* レベル（3段階）。遠くからでも見分けやすいよう色の種類を変え、暖かい色ほど深く関わった場所 */
 const KK_LEVELS=[
-  {lv:3, label:"宿泊", note:"1泊以上した",               color:"#d23a34", words:["宿泊","泊","住んだ","居住","住"]},
-  {lv:2, label:"訪問", note:"観光や用事で歩き回った",     color:"#f2b632", words:["訪問","訪れ","観光","遊んだ","降り立った","降りた"]},
-  {lv:1, label:"通過", note:"電車や車で通っただけ",       color:"#8ec5e8", words:["通過","乗り換え"]},
+  {lv:3, label:"宿泊", note:"1泊以上した",               color:"#1f2224", words:["宿泊","泊","住んだ","居住","住"]},
+  {lv:2, label:"訪問", note:"観光や用事で歩き回った",     color:"#6f777b", words:["訪問","訪れ","観光","遊んだ","降り立った","降りた"]},
+  {lv:1, label:"通過", note:"電車や車で通っただけ",       color:"#cdd2d4", words:["通過","乗り換え"]},
   {lv:0, label:"未踏", note:"行ったことがない",           color:"#ffffff", words:["未踏","なし"]}
 ];
 KK_LEVELS.forEach(l=>l.tag=`${l.lv}：${l.label}`);
