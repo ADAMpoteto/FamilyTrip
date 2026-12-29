@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <!-- style.css / app.js を更新したら ?v= の値も変える（古いファイルが端末に残るのを防ぐ） -->
-<link rel="stylesheet" href="style.css?v=20261230b">
+<link rel="stylesheet" href="style.css?v=20261230c">
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
 </head>
 <body>
@@ -55,7 +55,7 @@
 <div class="stage"><div class="container"><div class="page-header"><h1>掃除当番</h1><p>前にやってから何日たったか</p></div></div></div>
 <div class="container">
   <div id="clean-grid"><div class="loading">読み込み中…</div></div>
-  <p class="duty-hint">赤は、予定よりだいぶ空いているところです</p>
+  <ul class="cl-key"><li class="ok">頻度どおり</li><li class="soon">少し過ぎた</li><li class="late">だいぶ過ぎた</li></ul>
 </div>
 </div>
 
@@ -64,7 +64,6 @@
 <div class="stage"><div class="container"><div class="page-header"><h1>家事当番</h1><p>どっちが何回やったか</p></div></div></div>
 <div class="container">
   <div id="kaji-grid"><div class="loading">読み込み中…</div></div>
-  <p class="duty-hint">家事を押すと、最後にやった日が出ます</p>
 </div>
 </div>
 
@@ -122,6 +121,6 @@
   データはGoogleスプレッドシートから取得しています。
 </footer>
 
-<script src="app.js?v=20261230b"></script>
+<script src="app.js?v=20261230c"></script>
 </body>
 </html>
